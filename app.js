@@ -1,0 +1,23 @@
+let csrf="";
+const $=id=>document.getElementById(id);
+async function api(url,method="GET",body){const opts={method,headers:{}};if(body!==undefined){opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify(body)}if(method!=="GET")opts.headers["x-csrf-token"]=csrf;const r=await fetch("/api"+url,opts);let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||"Có lỗi xảy ra.");return d}
+function notice(title,msg){$("modalTitle").textContent=title;$("modalText").textContent=msg;$("modal").classList.add("show")}
+$("closeModal").onclick=$("modalOk").onclick=()=>$("modal").classList.remove("show");
+function money(n){return Number(n).toLocaleString("vi-VN")+"đ"}
+let mode="login";
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{mode=b.dataset.mode;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));$("nameWrap").hidden=mode!=="register";$("authSubmit").textContent=mode==="login"?"Đăng nhập":"Tạo tài khoản"});
+$("authForm").onsubmit=async e=>{e.preventDefault();try{const d=await api("/"+(mode==="login"?"login":"register"),"POST",{email:$("email").value.trim(),password:$("password").value,name:$("name").value.trim()});csrf=d.csrf||csrf;await load();notice("Thành công",mode==="login"?"Bạn đã đăng nhập.":"Tài khoản đã được tạo.");}catch(e){notice("Không thể đăng nhập",e.message)}};
+$("authOpen").onclick=()=>$("auth").scrollIntoView({behavior:"smooth"});
+$("menu").onclick=()=>$("side").classList.toggle("open");
+$("logout").onclick=async()=>{try{await api("/logout","POST",{});location.reload()}catch(e){notice("Lỗi",e.message)}};
+async function load(){try{const me=await api("/me");csrf=me.csrf;$("profileName").textContent=me.user.name;$("profileEmail").textContent=me.user.email;$("balance").textContent=money(me.user.balance);$("auth").hidden=true;$("logout").hidden=false;$("authOpen").textContent="Tài khoản";await Promise.all([loadBanks(),loadTx()])}catch{$("auth").hidden=false;$("logout").hidden=true}}
+async function loadBanks(){const banks=await api("/banks");$("withdrawBank").innerHTML='<option value="">Chọn tài khoản ngân hàng</option>'+banks.map(b=>`<option value="${b.id}">${esc(b.bank_name)} •••• ${b.last4}</option>`).join("");$("bankList").innerHTML=banks.length?banks.map(b=>`<div class="bankrow"><span><b>${esc(b.bank_name)}</b><small>${esc(b.owner_name)} · •••• ${b.last4}</small></span><button data-delete="${b.id}">Gỡ</button></div>`).join(""):"Chưa có tài khoản liên kết.";document.querySelectorAll("[data-delete]").forEach(b=>b.onclick=async()=>{try{await api("/banks/"+b.dataset.delete,"DELETE");await loadBanks()}catch(e){notice("Lỗi",e.message)}})}
+async function loadTx(){const tx=await api("/transactions");$("transactions").innerHTML=tx.length?tx.map(t=>`<div class="txrow"><span><b>${t.type==="deposit"?"Nạp tiền":"Rút tiền"}</b><small>${new Date(t.created_at+"Z").toLocaleString("vi-VN")} · #${t.id}</small></span><span><b>${money(t.amount)}</b><small>${status(t.status)}</small></span></div>`).join(""):'<p class="muted">Chưa có giao dịch.</p>'}
+function status(s){return ({pending:"Chờ duyệt",approved:"Đã duyệt",rejected:"Từ chối",paid:"Đã đánh dấu chuyển"})[s]||s}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("linkBank").onclick=async()=>{try{await api("/banks","POST",{bankName:$("bankName").value,ownerName:$("bankOwner").value.trim(),accountNumber:$("bankNumber").value.trim()});$("bankNumber").value="";$("bankOwner").value="";await loadBanks();notice("Thành công","Đã liên kết tài khoản. Số tài khoản được mã hóa khi lưu.")}catch(e){notice("Không thể liên kết",e.message)}};
+$("deposit").onclick=async()=>{try{await api("/transactions/deposit","POST",{amount:Number($("depositAmount").value)});$("depositAmount").value="";await loadTx();notice("Đã tạo yêu cầu","Yêu cầu nạp đang chờ admin xác minh khoản thanh toán.")}catch(e){notice("Không thể tạo yêu cầu",e.message)}};
+$("withdraw").onclick=async()=>{try{await api("/transactions/withdraw","POST",{amount:Number($("withdrawAmount").value),bankId:Number($("withdrawBank").value)});$("withdrawAmount").value="";await load();notice("Đã tạo yêu cầu","Số tiền đã được giữ khỏi số dư khả dụng trong lúc chờ xử lý.")}catch(e){notice("Không thể rút tiền",e.message)}};
+const movieTitles=["ONNIGHTT HD · Bộ sưu tập 01","ONNIGHTT HD · Nội dung nổi bật","ONNIGHTT HD · Tuyển chọn 03","ONNIGHTT HD · Mới cập nhật","ONNIGHTT HD · Tuyển tập 05","ONNIGHTT HD · Đề xuất"];
+$("movies").innerHTML=movieTitles.map((t,i)=>`<article class="movie"><div class="poster">▶</div><div>${t}<small> · Tập ${i+1}</small></div></article>`).join("");
+(async()=>{try{const d=await api("/csrf");csrf=d.token}catch{}await load()})();
